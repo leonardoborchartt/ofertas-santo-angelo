@@ -80,3 +80,24 @@ CREATE POLICY "Admin gerencia ofertas"
 
 -- Garantir que a view vw_ofertas_ativas respeite as políticas de segurança (PostgreSQL 15+)
 ALTER VIEW vw_ofertas_ativas SET (security_invoker = true);
+
+-- 4. Permissões explícitas na Data API (obrigatório em projetos Supabase modernos)
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
+GRANT SELECT ON
+  public.mercados,
+  public.encartes,
+  public.ofertas,
+  public.produtos_canonicos,
+  public.vw_ofertas_ativas
+TO anon;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.mercados,
+  public.fontes_coleta,
+  public.encartes,
+  public.produtos_canonicos,
+  public.ofertas
+TO authenticated, service_role;
+
+GRANT SELECT ON public.vw_ofertas_ativas TO authenticated, service_role;

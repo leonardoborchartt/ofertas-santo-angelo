@@ -1,7 +1,7 @@
 {
   "cidade": "Santo Ângelo - RS",
-  "min_image_width": 450,
-  "max_images_per_source": 8,
+  "min_image_width": 400,
+  "max_images_per_source": 10,
   "fontes": [
     {
       "mercado_slug": "stok-center",
@@ -9,15 +9,23 @@
       "tipo": "web_images",
       "url": "https://www.stokcenter.com.br/",
       "ativo": true,
-      "observacao": "Busca banners e encartes semanais/pontuais publicados no site"
+      "seguir_links_ofertas": true
+    },
+    {
+      "mercado_slug": "stok-center",
+      "nome": "Stok Center — Tiendeo Santo Ângelo",
+      "tipo": "web_images",
+      "url": "https://www.tiendeo.com.br/santo-angelo/stok-center",
+      "ativo": true,
+      "seguir_links_ofertas": true
     },
     {
       "mercado_slug": "atacadao",
-      "nome": "Atacadão Santo Ângelo — Loja Oficial",
+      "nome": "Atacadão — Tiendeo Santo Ângelo",
       "tipo": "web_images",
-      "url": "https://www.atacadao.com.br/institucional/nossas-lojas",
+      "url": "https://www.tiendeo.com.br/santo-angelo/atacadao",
       "ativo": true,
-      "observacao": "Ajuste para a URL direta do folheto da loja Santo Ângelo quando disponível"
+      "seguir_links_ofertas": true
     },
     {
       "mercado_slug": "boa-vista",
@@ -25,7 +33,7 @@
       "tipo": "web_images",
       "url": "https://www.boavistasupermercados.com.br/",
       "ativo": true,
-      "observacao": "Encartes semanais e ofertas de açougue/hortifrúti"
+      "seguir_links_ofertas": true
     },
     {
       "mercado_slug": "rede-vivo",
@@ -33,23 +41,21 @@
       "tipo": "web_images",
       "url": "https://www.redevivo.com.br/",
       "ativo": true,
-      "observacao": "Folhetos e ofertas Clube Rede Vivo"
+      "seguir_links_ofertas": true
     },
     {
       "mercado_slug": "boa-vista",
       "nome": "Boa Vista — Instagram Público (via Apify)",
       "tipo": "apify_instagram",
       "username": "boavistasupermercados",
-      "ativo": false,
-      "observacao": "Ative mudando para true após configurar APIFY_TOKEN (coleta posts dos últimos 3 dias)"
+      "ativo": false
     },
     {
       "mercado_slug": "stok-center",
       "nome": "Stok Center — Instagram Público (via Apify)",
       "tipo": "apify_instagram",
       "username": "stokcenter",
-      "ativo": false,
-      "observacao": "Ative mudando para true após configurar APIFY_TOKEN"
+      "ativo": false
     }
   ]
 }

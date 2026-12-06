@@ -96,9 +96,10 @@ def is_admin(user_id: int) -> bool:
 def sb_headers(extra: dict | None = None) -> dict:
     h = {
         "apikey": SUPABASE_SERVICE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
         "Content-Type": "application/json",
     }
+    if SUPABASE_SERVICE_KEY.startswith("eyJ"):
+        h["Authorization"] = f"Bearer {SUPABASE_SERVICE_KEY}"
     if extra:
         h.update(extra)
     return h
@@ -159,14 +160,16 @@ async def processar_encarte(img_bytes: bytes, mercado_slug: str) -> tuple[str, s
 
         # 3. Upload da imagem no Supabase Storage (bucket 'encartes')
         storage_path = f"{mercado_slug}/{file_hash[:16]}.jpg"
+        up_headers = {
+            "apikey": SUPABASE_SERVICE_KEY,
+            "Content-Type": "image/jpeg",
+            "x-upsert": "true",
+        }
+        if SUPABASE_SERVICE_KEY.startswith("eyJ"):
+            up_headers["Authorization"] = f"Bearer {SUPABASE_SERVICE_KEY}"
         up = await client.post(
             f"{SUPABASE_URL}/storage/v1/object/encartes/{storage_path}",
-            headers={
-                "apikey": SUPABASE_SERVICE_KEY,
-                "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
-                "Content-Type": "image/jpeg",
-                "x-upsert": "true",
-            },
+            headers=up_headers,
             content=img_bytes,
         )
         up.raise_for_status()
