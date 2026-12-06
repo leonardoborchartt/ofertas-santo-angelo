@@ -29,17 +29,17 @@
     },
     {
       "mercado_slug": "boa-vista",
-      "nome": "Boa Vista Supermercados — Site Oficial",
+      "nome": "Boa Vista Supermercados — Folhetos e Ofertas",
       "tipo": "web_images",
-      "url": "https://www.boavistasupermercados.com.br/",
+      "url": "https://www.boavistasupermercados.com.br/folhetos",
       "ativo": true,
       "seguir_links_ofertas": true
     },
     {
       "mercado_slug": "rede-vivo",
-      "nome": "Rede Vivo Supermercados — Ofertas",
+      "nome": "Rede Vivo Supermercados — Folhetos e Ofertas",
       "tipo": "web_images",
-      "url": "https://www.redevivo.com.br/",
+      "url": "https://www.redevivo.com.br/folhetos",
       "ativo": true,
       "seguir_links_ofertas": true
     },

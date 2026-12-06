@@ -83,10 +83,9 @@ Regras importantes:
 def sb_headers(extra: dict | None = None) -> dict:
     h = {
         "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
         "Content-Type": "application/json",
     }
-    if SUPABASE_SERVICE_KEY.startswith("eyJ"):
-        h["Authorization"] = f"Bearer {SUPABASE_SERVICE_KEY}"
     if extra:
         h.update(extra)
     return h
@@ -187,11 +186,20 @@ async def coletar_midias_web(url: str, min_width: int, limit: int, seguir_links:
             user_agent=USER_AGENT,
             viewport={"width": 1366, "height": 900},
             locale="pt-BR",
+            geolocation={"latitude": -28.2992, "longitude": -54.2633},
+            permissions=["geolocation"],
         )
         page = await context.new_page()
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=40000)
-            await page.wait_for_timeout(3500)
+            await page.wait_for_timeout(3000)
+            # Aceita modal de geolocalização (ex.: Rede Vivo / Boa Vista) para carregar ofertas de Santo Ângelo
+            yes_btn = page.locator("#yesToLocation")
+            if await yes_btn.count() > 0 and await yes_btn.first.is_visible():
+                print("    📍 Aceitando geolocalização de Santo Ângelo no site...")
+                await yes_btn.first.click()
+                await page.wait_for_timeout(4000)
+
             midias, subpages = await extrair_midias_da_pagina(page, min_width)
             for m in midias:
                 if m not in seen:
@@ -200,12 +208,15 @@ async def coletar_midias_web(url: str, min_width: int, limit: int, seguir_links:
 
             if seguir_links:
                 for sub in subpages:
-                    if sub.rstrip("/") == url.rstrip("/"):
+                    if sub.rstrip("/") == url.rstrip("/") or sub.endswith("#"):
                         continue
                     try:
                         print(f"    ↳ Seguindo link de ofertas: {sub[:80]}")
                         await page.goto(sub, wait_until="domcontentloaded", timeout=30000)
                         await page.wait_for_timeout(3000)
+                        if await yes_btn.count() > 0 and await yes_btn.first.is_visible():
+                            await yes_btn.first.click()
+                            await page.wait_for_timeout(4000)
                         sub_midias, _ = await extrair_midias_da_pagina(page, min_width)
                         for m in sub_midias:
                             if m not in seen:
@@ -299,11 +310,10 @@ async def salvar_no_supabase(
     storage_path = f"{mercado_slug}/{file_hash[:16]}.{ext}"
     up_headers = {
         "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
         "Content-Type": mime_type,
         "x-upsert": "true",
     }
-    if SUPABASE_SERVICE_KEY.startswith("eyJ"):
-        up_headers["Authorization"] = f"Bearer {SUPABASE_SERVICE_KEY}"
 
     up = await client.post(
         f"{SUPABASE_URL}/storage/v1/object/encartes/{storage_path}",

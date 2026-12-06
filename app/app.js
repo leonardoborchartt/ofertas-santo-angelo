@@ -718,9 +718,9 @@ async function syncFromSupabase(showStatus = true) {
   }
   if (showStatus) $("sbStatus").textContent = "Buscando ofertas em vw_ofertas_ativas...";
   try {
-    const headers = { apikey: cfg.key };
-    if (cfg.key.startsWith("eyJ")) headers.Authorization = `Bearer ${cfg.key}`;
-    const resp = await fetch(`${cfg.url}/rest/v1/vw_ofertas_ativas?select=*`, { headers });
+    const resp = await fetch(`${cfg.url}/rest/v1/vw_ofertas_ativas?select=*`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` }
+    });
     const rows = await resp.json();
     if (!resp.ok) throw new Error(rows.message || "Falha ao consultar Supabase");
     offers = rows.map(calcDerived);
