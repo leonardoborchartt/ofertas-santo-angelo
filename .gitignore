@@ -1,0 +1,15 @@
+# Segredos e variáveis de ambiente (NUNCA subir para o GitHub)
+.env
+bot/.env
+collector/.env
+extractor/.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Sistema
+.DS_Store
+Thumbs.db

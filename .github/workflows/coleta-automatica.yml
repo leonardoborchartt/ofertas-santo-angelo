@@ -1,0 +1,34 @@
+name: Coleta Automática de Ofertas — Santo Ângelo
+
+on:
+  schedule:
+    # Roda todos os dias às 08:00 e 13:00 (Horário de Brasília / UTC-3)
+    - cron: "0 11,16 * * *"
+  workflow_dispatch: # Permite disparar manualmente com 1 clique no GitHub
+
+jobs:
+  coletar-encartes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências do coletor
+        run: |
+          pip install -r collector/requirements.txt
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Executar coleta automática com Gemini Vision
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: "gemini-3.5-flash-lite"
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        run: python collector/auto_collector.py

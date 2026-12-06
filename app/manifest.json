@@ -1,0 +1,9 @@
+{
+  "name": "Ofertas Santo Ângelo",
+  "short_name": "Ofertas SA",
+  "description": "Compare promoções e encartes dos supermercados de Santo Ângelo - RS",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#16a34a"
+}

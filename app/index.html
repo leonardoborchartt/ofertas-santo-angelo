@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ofertas Santo Ângelo — Comparador de Mercados</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo">SA</div>
+        <div>
+          <h1>Ofertas Santo Ângelo</h1>
+          <small>Compare promoções dos mercados da cidade</small>
+        </div>
+      </div>
+
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-view="comparador">
+          Ofertas <span class="pill-count" id="countOfertas">0</span>
+        </button>
+        <button class="nav-tab" data-view="lista">
+          Minha Lista <span class="pill-count" id="countLista">0</span>
+        </button>
+        <button class="nav-tab admin-only" data-view="importar">
+          Importar IA
+        </button>
+        <button class="nav-tab admin-only" data-view="config">
+          Mercados & Dados
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ABA 1: COMPARADOR -->
+    <section id="view-comparador" class="view active">
+      <div class="stats-row" id="statsRow"></div>
+
+      <div class="search-bar">
+        <input id="qSearch" type="text" placeholder="Buscar produto ou marca (ex: arroz, costela, café, polar)..." />
+        <select id="qMarket">
+          <option value="">Todos os mercados</option>
+        </select>
+        <select id="qSort">
+          <option value="menor_preco">Ordenar: Menor preço</option>
+          <option value="menor_base">Ordenar: Menor R$/kg ou R$/L</option>
+          <option value="recente">Ordenar: Mais recentes</option>
+        </select>
+      </div>
+
+      <div class="status-chips" id="statusChips"></div>
+      <div class="chips" id="catChips"></div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+        <label style="margin:0; display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="checkbox" id="showExpired" style="width:auto;" />
+          Mostrar ofertas vencidas
+        </label>
+        <span id="resultCount" style="font-size:0.84rem; color:var(--muted);"></span>
+      </div>
+
+      <div id="offersGrid" class="offers-grid"></div>
+    </section>
+
+    <!-- ABA 2: MINHA LISTA -->
+    <section id="view-lista" class="view">
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div>
+          <h2 style="margin:0;">Minha Lista de Compras</h2>
+          <span style="color:var(--muted); font-size:0.86rem;">Itens agrupados por mercado para facilitar sua rota em Santo Ângelo</span>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="btnCopyList" class="btn btn-primary btn-sm">Copiar para WhatsApp</button>
+          <button id="btnClearList" class="btn btn-danger btn-sm">Limpar Lista</button>
+        </div>
+      </div>
+
+      <div id="shoppingListContainer"></div>
+    </section>
+
+    <!-- ABA 3: IMPORTAR ENCARTE IA -->
+    <section id="view-importar" class="view">
+      <div class="admin-grid">
+        <div class="card">
+          <h2>1. Enviar Encarte(s)</h2>
+
+          <label for="impMarket">Mercado</label>
+          <select id="impMarket"></select>
+
+          <label for="impApiKey">Chave API Gemini (Google AI Studio)</label>
+          <input id="impApiKey" type="password" placeholder="AIza..." />
+
+          <label for="impModel">Modelo Gemini</label>
+          <input id="impModel" type="text" value="gemini-3.5-flash-lite" />
+
+          <label>Imagens do Encarte (pode selecionar várias páginas)</label>
+          <div class="dropzone" id="impDropzone">
+            Clique ou arraste 1 ou mais imagens (JPG, PNG, WebP)
+            <input id="impFiles" type="file" accept="image/*" multiple hidden />
+            <div class="thumbs" id="impThumbs"></div>
+          </div>
+
+          <button id="btnRunAI" class="btn btn-primary" style="width:100%; margin-top:14px;">
+            Extrair Ofertas com IA
+          </button>
+          <div id="impStatus" class="status-msg"></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <h2 style="margin:0;">2. Revisar e Publicar</h2>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="btnLoadPendingSb" class="btn btn-secondary btn-sm">Carregar pendências (Bot)</button>
+              <button id="btnDiscardDraft" class="btn btn-secondary btn-sm">Limpar rascunho</button>
+              <button id="btnPublishDraft" class="btn btn-primary btn-sm">Publicar no Comparador</button>
+            </div>
+          </div>
+
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Produto</th>
+                  <th>Categoria</th>
+                  <th style="width:92px;">Normal</th>
+                  <th style="width:92px;">Clube</th>
+                  <th style="width:92px;">Atacado</th>
+                  <th style="width:125px;">Validade fim</th>
+                  <th>Conf.</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="draftTbody">
+                <tr><td colspan="8" style="text-align:center; padding:28px; color:var(--muted);">Envie uma ou mais imagens de encarte ao lado para revisar antes de publicar.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 4: MERCADOS & DADOS -->
+    <section id="view-config" class="view">
+      <div class="card">
+        <h2>Mercados de Santo Ângelo</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Mercado</th>
+                <th>Bairro</th>
+                <th>Camada</th>
+                <th>Ofertas ativas</th>
+              </tr>
+            </thead>
+            <tbody id="marketsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Backup e Base Local</h2>
+        <p style="color:var(--muted); font-size:0.86rem; margin-top:0;">
+          As ofertas publicadas ficam salvas no navegador (<code>localStorage</code>). Você pode exportar, importar ou carregar exemplos de Santo Ângelo.
+        </p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="btnSeedDemo" class="btn btn-secondary btn-sm">Carregar ofertas de exemplo</button>
+          <button id="btnExportBackup" class="btn btn-secondary btn-sm">Exportar Backup JSON</button>
+          <label class="btn btn-secondary btn-sm" style="margin:0; display:inline-block; cursor:pointer;">
+            Importar Backup JSON
+            <input id="inputImportBackup" type="file" accept="application/json" hidden />
+          </label>
+          <button id="btnClearOffers" class="btn btn-danger btn-sm">Apagar todas as ofertas</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Conexão Opcional com Supabase (Nuvem)</h2>
+        <p style="color:var(--muted); font-size:0.86rem; margin-top:0;">
+          Quando criar seu projeto gratuito no Supabase e rodar o <code>sql/schema.sql</code>, preencha abaixo para carregar ofertas da nuvem.
+        </p>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div>
+            <label for="sbUrl">Supabase URL</label>
+            <input id="sbUrl" type="text" placeholder="https://seu-projeto.supabase.co" />
+          </div>
+          <div>
+            <label for="sbKey">Supabase Anon Key</label>
+            <input id="sbKey" type="password" placeholder="eyJ..." />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+          <button id="btnSaveSb" class="btn btn-primary btn-sm">Salvar credenciais</button>
+          <button id="btnSyncSb" class="btn btn-secondary btn-sm">Buscar ofertas do Supabase</button>
+        </div>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
+
+        <h3 style="margin:0 0 8px; font-size:0.95rem;">Login Admin (para publicar na nuvem)</h3>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div>
+            <label for="sbEmail">E-mail Admin (Supabase Auth)</label>
+            <input id="sbEmail" type="text" placeholder="admin@seuemail.com" />
+          </div>
+          <div>
+            <label for="sbPass">Senha</label>
+            <input id="sbPass" type="password" placeholder="••••••••" />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+          <button id="btnSbLogin" class="btn btn-primary btn-sm">Entrar como Admin</button>
+          <button id="btnSbLogout" class="btn btn-secondary btn-sm">Sair</button>
+        </div>
+        <div id="sbStatus" class="status-msg"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

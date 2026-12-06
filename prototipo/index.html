@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Extrator de Encartes IA — Ofertas Santo Ângelo</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+      --warn: #f59e0b;
+      --blue: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    header span { color: var(--muted); font-size: 0.9rem; }
+    main {
+      max-width: 1200px;
+      margin: 24px auto;
+      padding: 0 20px 48px;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin: 12px 0 6px;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      border: none;
+      margin-top: 12px;
+      transition: background 0.15s;
+    }
+    .btn-primary { background: var(--accent); color: #052e16; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .btn-secondary:hover { background: #475569; }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: border-color 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--blue); }
+    .preview {
+      max-width: 100%;
+      max-height: 220px;
+      margin-top: 12px;
+      border-radius: 8px;
+      display: none;
+    }
+    .status {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: var(--blue);
+      min-height: 20px;
+    }
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+    .toolbar input, .toolbar select { width: auto; flex: 1; min-width: 140px; }
+    .toolbar button { width: auto; margin-top: 0; padding: 9px 14px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .badge-ok { background: rgba(34,197,94,0.18); color: #86efac; }
+    .badge-warn { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .badge-clube { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+    .price { font-weight: 700; color: #86efac; white-space: nowrap; }
+    .sub { color: var(--muted); font-size: 0.78rem; }
+    .empty { text-align: center; padding: 36px 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Extrator de Encartes com IA — Santo Ângelo (RS)</h1>
+      <span>Protótipo funcional: imagem de encarte → JSON estruturado + cálculo automático de R$/kg e R$/L</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Enviar Encarte</h2>
+
+      <label for="mercado">Mercado</label>
+      <select id="mercado">
+        <option value="stok-center">Stok Center</option>
+        <option value="atacadao">Atacadão</option>
+        <option value="boa-vista">Boa Vista Supermercados</option>
+        <option value="rede-vivo">Rede Vivo Supermercados</option>
+        <option value="super-ceretta">Super Ceretta</option>
+        <option value="supermercado-mattana">Supermercado Mattana</option>
+        <option value="supermercado-cripy">Supermercado Cripy</option>
+        <option value="outro">Outro mercado local</option>
+      </select>
+
+      <label for="apiKey">Chave API do Gemini (Google AI Studio)</label>
+      <input id="apiKey" type="password" placeholder="AIza... (fica salva apenas no seu navegador)" />
+
+      <label for="modelo">Modelo Gemini</label>
+      <input id="modelo" type="text" value="gemini-3.5-flash-lite" placeholder="ex: gemini-3.5-flash-lite" />
+
+      <label>Imagem do Encarte (WhatsApp / Instagram / Print)</label>
+      <div class="dropzone" id="dropzone">
+        Clique ou arraste uma imagem (JPG, PNG, WebP)
+        <input id="fileInput" type="file" accept="image/*" hidden />
+        <img id="preview" class="preview" alt="Prévia do encarte" />
+      </div>
+
+      <button id="btnExtract" class="btn-primary">Extrair Ofertas com Gemini</button>
+      <button id="btnDemo" class="btn-secondary">Testar com Exemplo Offline (Santo Ângelo)</button>
+
+      <div id="status" class="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>2. Ofertas Extraídas e Normalizadas</h2>
+
+      <div class="toolbar">
+        <input id="search" type="text" placeholder="Buscar produto ou marca..." />
+        <select id="filterCat">
+          <option value="">Todas as categorias</option>
+          <option>Açougue</option>
+          <option>Hortifrúti</option>
+          <option>Mercearia</option>
+          <option>Bebidas</option>
+          <option>Laticínios</option>
+          <option>Limpeza</option>
+          <option>Higiene</option>
+          <option>Padaria</option>
+          <option>Outros</option>
+        </select>
+        <button id="btnJson" class="btn-secondary">Baixar JSON</button>
+        <button id="btnCsv" class="btn-secondary">Baixar CSV</button>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th>Categoria</th>
+              <th>Preços</th>
+              <th>Preço/Base</th>
+              <th>Validade</th>
+              <th>Confiança</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr><td colspan="6" class="empty">Envie um encarte ou clique em "Testar com Exemplo Offline" para ver o extrator em ação.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const apiKeyInput = document.getElementById("apiKey");
+    const mercadoSelect = document.getElementById("mercado");
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const preview = document.getElementById("preview");
+    const btnExtract = document.getElementById("btnExtract");
+    const btnDemo = document.getElementById("btnDemo");
+    const statusEl = document.getElementById("status");
+    const tbody = document.getElementById("tbody");
+    const searchInput = document.getElementById("search");
+    const filterCat = document.getElementById("filterCat");
+
+    let currentFile = null;
+    let extractedData = [];
+
+    apiKeyInput.value = localStorage.getItem("gemini_api_key") || "";
+    apiKeyInput.addEventListener("change", () => {
+      localStorage.setItem("gemini_api_key", apiKeyInput.value.trim());
+    });
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+      currentFile = file;
+      const reader = new FileReader();
+      reader.onload = () => {
+        preview.src = reader.result;
+        preview.style.display = "block";
+      };
+      reader.readAsDataURL(file);
+      statusEl.textContent = `Arquivo pronto: ${file.name}`;
+    }
+
+    function calcularPrecoBase(item) {
+      const precos = [item.preco_normal, item.preco_clube, item.preco_atacado].filter(v => typeof v === "number" && v > 0);
+      const menor = precos.length ? Math.min(...precos) : null;
+      if (!menor || !item.quantidade || !item.unidade) return { menor, unidade_base: null, preco_por_unidade_base: null };
+
+      const u = item.unidade.toLowerCase();
+      let fator = 1;
+      let base = u;
+      if (u === "g") { fator = item.quantidade / 1000; base = "kg"; }
+      else if (u === "kg") { fator = item.quantidade; base = "kg"; }
+      else if (u === "ml") { fator = item.quantidade / 1000; base = "l"; }
+      else if (u === "l") { fator = item.quantidade; base = "l"; }
+      else { fator = item.quantidade; base = "un"; }
+
+      return {
+        menor,
+        unidade_base: base,
+        preco_por_unidade_base: fator > 0 ? Number((menor / fator).toFixed(2)) : null
+      };
+    }
+
+    function normalizarItens(mercadoSlug, validadeInicio, validadeFim, itens) {
+      return itens.map(item => {
+        const calc = calcularPrecoBase(item);
+        return {
+          mercado_slug: mercadoSlug,
+          ...item,
+          validade_inicio: item.validade_inicio || validadeInicio || null,
+          validade_fim: item.validade_fim || validadeFim || null,
+          menor_preco_efetivo: calc.menor,
+          unidade_base: calc.unidade_base,
+          preco_por_unidade_base: calc.preco_por_unidade_base,
+          status: (item.confianca_ia ?? 0) >= 0.85 ? "publicado" : "revisao"
+        };
+      });
+    }
+
+    function fmtMoney(v) {
+      return typeof v === "number" ? `R$ ${v.toFixed(2).replace(".", ",")}` : "—";
+    }
+
+    function renderTable() {
+      const q = searchInput.value.trim().toLowerCase();
+      const cat = filterCat.value;
+      const filtered = extractedData.filter(o => {
+        const matchQ = !q || `${o.nome_bruto} ${o.marca || ""}`.toLowerCase().includes(q);
+        const matchC = !cat || o.categoria === cat;
+        return matchQ && matchC;
+      });
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty">Nenhuma oferta encontrada com os filtros atuais.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(o => {
+        const badges = [];
+        if (o.preco_clube) badges.push(`<span class="badge badge-clube">Clube: ${fmtMoney(o.preco_clube)}</span>`);
+        if (o.preco_atacado) badges.push(`<span class="badge badge-clube">Atacado (${o.qtd_minima_atacado || "?"}+): ${fmtMoney(o.preco_atacado)}</span>`);
+        const confPct = Math.round((o.confianca_ia || 0) * 100);
+        const confBadge = confPct >= 85
+          ? `<span class="badge badge-ok">${confPct}% auto</span>`
+          : `<span class="badge badge-warn">${confPct}% revisar</span>`;
+
+        return `
+          <tr>
+            <td>
+              <strong>${o.nome_bruto}</strong>
+              <div class="sub">${o.marca ? o.marca + " · " : ""}${o.quantidade || ""}${o.unidade || ""} ${o.observacao ? "· " + o.observacao : ""}</div>
+            </td>
+            <td>${o.categoria}</td>
+            <td>
+              <div class="price">${fmtMoney(o.preco_normal ?? o.menor_preco_efetivo)}</div>
+              <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">${badges.join("")}</div>
+            </td>
+            <td>${o.preco_por_unidade_base ? `${fmtMoney(o.preco_por_unidade_base)}/${o.unidade_base}` : "—"}</td>
+            <td class="sub">${o.validade_inicio || "?"} até ${o.validade_fim || "?"}</td>
+            <td>${confBadge}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    searchInput.addEventListener("input", renderTable);
+    filterCat.addEventListener("change", renderTable);
+
+    btnDemo.addEventListener("click", () => {
+      const demo = [
+        { nome_bruto: "Arroz Parboilizado Tio João 5kg", marca: "Tio João", categoria: "Mercearia", quantidade: 5, unidade: "kg", preco_normal: 28.90, preco_clube: 26.49, preco_atacado: null, qtd_minima_atacado: null, confianca_ia: 0.96, observacao: "Limite 5 pct por CPF" },
+        { nome_bruto: "Costela Bovina Minga Congelada", marca: null, categoria: "Açougue", quantidade: 1, unidade: "kg", preco_normal: 25.90, preco_clube: null, preco_atacado: null, qtd_minima_atacado: null, confianca_ia: 0.93, observacao: "Sexta da Carne" },
+        { nome_bruto: "Leite UHT Integral Tirol 1L", marca: "Tirol", categoria: "Laticínios", quantidade: 1, unidade: "l", preco_normal: 4.59, preco_clube: null, preco_atacado: 4.19, qtd_minima_atacado: 12, confianca_ia: 0.78, observacao: "Caixa com 12 unidades" },
+        { nome_bruto: "Café Melitta Tradicional 500g", marca: "Melitta", categoria: "Mercearia", quantidade: 500, unidade: "g", preco_normal: 21.90, preco_clube: 19.90, preco_atacado: null, qtd_minima_atacado: null, confianca_ia: 0.95, observacao: null },
+        { nome_bruto: "Cerveja Polar Latão 473ml", marca: "Polar", categoria: "Bebidas", quantidade: 473, unidade: "ml", preco_normal: 4.29, preco_clube: 3.89, preco_atacado: null, qtd_minima_atacado: null, confianca_ia: 0.94, observacao: null }
+      ];
+      extractedData = normalizarItens(mercadoSelect.value, "2026-12-06", "2026-12-08", demo);
+      statusEl.textContent = "Exemplo offline carregado (5 ofertas, 1 marcada para revisão).";
+      renderTable();
+    });
+
+    btnExtract.addEventListener("click", async () => {
+      const apiKey = apiKeyInput.value.trim();
+      if (!apiKey) { statusEl.textContent = "Informe sua chave da API Gemini primeiro."; return; }
+      if (!currentFile) { statusEl.textContent = "Selecione uma imagem de encarte primeiro."; return; }
+
+      btnExtract.disabled = true;
+      statusEl.textContent = "Enviando encarte para o Gemini Vision...";
+
+      try {
+        const base64 = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result.split(",")[1]);
+          r.onerror = reject;
+          r.readAsDataURL(currentFile);
+        });
+
+        const prompt = `Você é um extrator especialista em encartes de supermercados brasileiros (RS).
+Analise a imagem do encarte e retorne APENAS um JSON válido neste formato exato:
+{
+  "validade_inicio": "YYYY-MM-DD ou null",
+  "validade_fim": "YYYY-MM-DD ou null",
+  "ofertas": [
+    {
+      "nome_bruto": "string",
+      "marca": "string ou null",
+      "categoria": "Açougue | Hortifrúti | Mercearia | Bebidas | Laticínios | Limpeza | Higiene | Padaria | Outros",
+      "quantidade": number ou null,
+      "unidade": "kg | g | l | ml | un | null",
+      "preco_normal": number ou null,
+      "preco_clube": number ou null,
+      "preco_atacado": number ou null,
+      "qtd_minima_atacado": number ou null,
+      "observacao": "string ou null",
+      "confianca_ia": number entre 0 e 1
+    }
+  ]
+}
+Regras:
+- Converta preços com vírgula para ponto decimal (ex: 19,90 -> 19.90).
+- Se houver preço de clube/app/CPF, coloque em preco_clube.
+- Se houver preço de atacado ("a partir de X un"), coloque em preco_atacado e qtd_minima_atacado.
+- Se um texto estiver borrado ou ambíguo, coloque confianca_ia abaixo de 0.80.`;
+
+        const modelo = (document.getElementById("modelo").value || "gemini-3.5-flash-lite").trim();
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{
+                parts: [
+                  { text: prompt },
+                  { inline_data: { mime_type: currentFile.type || "image/jpeg", data: base64 } }
+                ]
+              }],
+              generationConfig: { responseMimeType: "application/json", temperature: 0.1 }
+            })
+          }
+        );
+
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error?.message || "Erro na API Gemini");
+
+        const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+        const parsed = JSON.parse(rawText);
+        extractedData = normalizarItens(
+          mercadoSelect.value,
+          parsed.validade_inicio,
+          parsed.validade_fim,
+          parsed.ofertas || []
+        );
+        statusEl.textContent = `Sucesso! ${extractedData.length} oferta(s) extraída(s).`;
+        renderTable();
+      } catch (err) {
+        statusEl.textContent = `Erro: ${err.message}`;
+      } finally {
+        btnExtract.disabled = false;
+      }
+    });
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    document.getElementById("btnJson").addEventListener("click", () => {
+      if (!extractedData.length) return;
+      downloadFile(`ofertas-${mercadoSelect.value}.json`, JSON.stringify(extractedData, null, 2), "application/json");
+    });
+
+    document.getElementById("btnCsv").addEventListener("click", () => {
+      if (!extractedData.length) return;
+      const cols = ["mercado_slug","nome_bruto","marca","categoria","quantidade","unidade","preco_normal","preco_clube","preco_atacado","qtd_minima_atacado","preco_por_unidade_base","unidade_base","validade_inicio","validade_fim","confianca_ia","status"];
+      const rows = [cols.join(",")].concat(
+        extractedData.map(o => cols.map(c => `"${String(o[c] ?? "").replace(/"/g, '""')}"`).join(","))
+      );
+      downloadFile(`ofertas-${mercadoSelect.value}.csv`, "\uFEFF" + rows.join("\n"), "text/csv;charset=utf-8");
+    });
+  </script>
+</body>
+</html>
