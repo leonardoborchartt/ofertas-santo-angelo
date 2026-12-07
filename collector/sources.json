@@ -61,6 +61,34 @@
       "tipo": "apify_instagram",
       "username": "supermercadomattana",
       "ativo": true
+    },
+    {
+      "mercado_slug": "weinert-supermercados",
+      "nome": "Weinert Supermercados — Instagram Feed (via Apify)",
+      "tipo": "apify_instagram",
+      "username": "weinertsupermercados",
+      "ativo": true
+    },
+    {
+      "mercado_slug": "weinert-supermercados",
+      "nome": "Weinert Supermercados — Instagram Stories (via Apify)",
+      "tipo": "apify_instagram_stories",
+      "username": "weinertsupermercados",
+      "ativo": true
+    },
+    {
+      "mercado_slug": "supermercado-mattana",
+      "nome": "Supermercado Mattana — Instagram Stories (via Apify)",
+      "tipo": "apify_instagram_stories",
+      "username": "supermercadomattana",
+      "ativo": true
+    },
+    {
+      "mercado_slug": "zat-atacadista",
+      "nome": "Zat Atacadista RS — Instagram Stories (via Apify)",
+      "tipo": "apify_instagram_stories",
+      "username": "zatatacadista.rs",
+      "ativo": true
     }
   ]
 }
