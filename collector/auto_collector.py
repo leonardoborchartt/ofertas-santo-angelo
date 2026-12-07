@@ -300,9 +300,14 @@ async def coletar_imagens_apify_instagram(username: str, limit: int, days_back: 
             raise RuntimeError(f"Apify HTTP {resp.status_code}: {resp.text[:250]}")
         posts = resp.json()
 
+    tipos = [p.get("type") or p.get("error") for p in posts]
+    print(f"    ↳ Apify retornou {len(posts)} item(ns): {tipos[:8]}")
+
     candidatos: list[dict] = []
     seen = set()
     for post in posts:
+        if post.get("error"):
+            continue
         caption = (post.get("caption") or "").strip()[:600]
         ts = (post.get("timestamp") or "")[:10]
         ctx = f"Instagram @{username} (publicado em {ts}): {caption}"
@@ -310,13 +315,13 @@ async def coletar_imagens_apify_instagram(username: str, limit: int, days_back: 
         urls_post = []
         # Carrosséis (Sidecar) possuem childPosts ou images
         for child in post.get("childPosts") or []:
-            if child.get("displayUrl") and child.get("type") != "Video":
+            if child.get("displayUrl"):
                 urls_post.append(child["displayUrl"])
         if not urls_post:
             for img in post.get("images") or []:
                 if isinstance(img, str) and img.startswith("http"):
                     urls_post.append(img)
-        if not urls_post and post.get("displayUrl") and post.get("type") != "Video":
+        if not urls_post and post.get("displayUrl"):
             urls_post.append(post["displayUrl"])
 
         for u in urls_post:
