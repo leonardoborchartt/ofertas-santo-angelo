@@ -36,7 +36,7 @@ GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
-APIFY_TOKEN = os.getenv("APIFY_TOKEN", "")
+APIFY_TOKEN = os.getenv("APIFY_TOKEN", "").strip()
 
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -284,18 +284,20 @@ async def coletar_imagens_apify_instagram(username: str, limit: int, days_back: 
         print(f"  [!] APIFY_TOKEN não configurado nos Secrets; pulando Instagram @{username}.")
         return []
 
-    endpoint = (
-        "https://api.apify.com/v2/acts/apify~instagram-post-scraper/run-sync-get-dataset-items"
-        f"?token={APIFY_TOKEN}"
-    )
+    endpoint = "https://api.apify.com/v2/acts/apify~instagram-post-scraper/run-sync-get-dataset-items"
     payload = {
         "username": [username],
         "resultsLimit": min(limit, 8),
         "onlyPostsNewerThan": f"{days_back} days",
     }
     async with httpx.AsyncClient(timeout=180) as client:
-        resp = await client.post(endpoint, json=payload)
-        resp.raise_for_status()
+        resp = await client.post(
+            endpoint,
+            headers={"Authorization": f"Bearer {APIFY_TOKEN}"},
+            json=payload,
+        )
+        if resp.is_error:
+            raise RuntimeError(f"Apify HTTP {resp.status_code}: {resp.text[:250]}")
         posts = resp.json()
 
     candidatos: list[dict] = []
