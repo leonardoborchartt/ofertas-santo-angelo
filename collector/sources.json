@@ -54,6 +54,13 @@
       "tipo": "apify_instagram",
       "username": "redevivosupermercados",
       "ativo": true
+    },
+    {
+      "mercado_slug": "supermercado-mattana",
+      "nome": "Supermercado Mattana — Instagram (via Apify)",
+      "tipo": "apify_instagram",
+      "username": "supermercadomattana",
+      "ativo": true
     }
   ]
 }
