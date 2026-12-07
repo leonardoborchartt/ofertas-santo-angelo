@@ -17,7 +17,7 @@ import html
 import json
 import os
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, urljoin
 
@@ -278,42 +278,51 @@ async def coletar_midias_web(url: str, min_width: int, limit: int, seguir_links:
     return [{"url": u, "contexto": f"Site oficial ({url})"} for u in (pdfs + imgs)[:limit]]
 
 
-async def coletar_imagens_apify_instagram(username: str, limit: int, days_back: int = 5) -> list[dict]:
-    """Coleta imagens/carrosséis recentes de um perfil público do Instagram via Apify, mantendo a legenda."""
-    if not APIFY_TOKEN:
-        print(f"  [!] APIFY_TOKEN não configurado nos Secrets; pulando Instagram @{username}.")
+async def coletar_feed_apify_lote(
+    user_to_slug: dict[str, str], limit_per_user: int, days_back: int = 7
+) -> list[dict]:
+    """Coleta Feed de TODOS os perfis em 1 única chamada ao Apify (muito mais rápido e econômico)."""
+    if not APIFY_TOKEN or not user_to_slug:
         return []
 
+    usernames = list(user_to_slug.keys())
     endpoint = "https://api.apify.com/v2/acts/apify~instagram-post-scraper/run-sync-get-dataset-items"
     payload = {
-        "username": [username],
-        "resultsLimit": min(limit, 8),
+        "username": usernames,
+        "resultsLimit": min(limit_per_user, 8),
         "onlyPostsNewerThan": f"{days_back} days",
     }
-    async with httpx.AsyncClient(timeout=180) as client:
+    print(f"\n🔎 Coletando Instagram Feed em lote via Apify: {', '.join('@' + u for u in usernames)}")
+    async with httpx.AsyncClient(timeout=240) as client:
         resp = await client.post(
             endpoint,
             headers={"Authorization": f"Bearer {APIFY_TOKEN}"},
             json=payload,
         )
         if resp.is_error:
-            raise RuntimeError(f"Apify HTTP {resp.status_code}: {resp.text[:250]}")
+            raise RuntimeError(f"Apify Feed HTTP {resp.status_code}: {resp.text[:250]}")
         posts = resp.json()
 
-    tipos = [p.get("type") or p.get("error") for p in posts]
-    print(f"    ↳ Apify retornou {len(posts)} item(ns): {tipos[:8]}")
-
+    print(f"  → Apify Feed retornou {len(posts)} registro(s) no total.")
     candidatos: list[dict] = []
     seen = set()
+    counts: dict[str, int] = {}
+
     for post in posts:
-        if post.get("error"):
+        if not isinstance(post, dict) or post.get("error"):
             continue
+        owner = (post.get("ownerUsername") or post.get("inputUrl") or "").lower().strip("/").split("/")[-1]
+        slug = user_to_slug.get(owner)
+        if not slug:
+            continue
+        if counts.get(owner, 0) >= limit_per_user:
+            continue
+
         caption = (post.get("caption") or "").strip()[:600]
         ts = (post.get("timestamp") or "")[:10]
-        ctx = f"Instagram @{username} (publicado em {ts}): {caption}"
+        ctx = f"Instagram @{owner} (publicado em {ts}): {caption}"
 
         urls_post = []
-        # Carrosséis (Sidecar) possuem childPosts ou images
         for child in post.get("childPosts") or []:
             if child.get("displayUrl"):
                 urls_post.append(child["displayUrl"])
@@ -325,25 +334,25 @@ async def coletar_imagens_apify_instagram(username: str, limit: int, days_back: 
             urls_post.append(post["displayUrl"])
 
         for u in urls_post:
-            if u not in seen:
+            if u not in seen and counts.get(owner, 0) < limit_per_user:
                 seen.add(u)
-                candidatos.append({"url": u, "contexto": ctx})
-            if len(candidatos) >= limit:
-                return candidatos
+                counts[owner] = counts.get(owner, 0) + 1
+                candidatos.append({"url": u, "contexto": ctx, "mercado_slug": slug})
 
     return candidatos
 
 
-async def coletar_stories_apify_instagram(username: str, limit: int) -> list[dict]:
-    """Coleta Stories ativos (últimas 24h) de um perfil público via Apify (sem login/cookies)."""
-    if not APIFY_TOKEN:
-        print(f"  [!] APIFY_TOKEN não configurado nos Secrets; pulando Stories @{username}.")
+async def coletar_stories_apify_lote(user_to_slug: dict[str, str], limit_per_user: int) -> list[dict]:
+    """Coleta Stories ativos (24h) de TODOS os perfis em 1 única chamada ao Apify (paga a taxa base apenas 1x!)."""
+    if not APIFY_TOKEN or not user_to_slug:
         return []
 
+    usernames = list(user_to_slug.keys())
     actor = os.getenv("APIFY_STORIES_ACTOR", "datavoyantlab~advanced-instagram-stories-scraper")
     endpoint = f"https://api.apify.com/v2/acts/{actor}/run-sync-get-dataset-items"
-    payload = {"usernames": [username]}
-    async with httpx.AsyncClient(timeout=180) as client:
+    payload = {"usernames": usernames}
+    print(f"\n🔎 Coletando Instagram Stories (24h) em lote via Apify: {', '.join('@' + u for u in usernames)}")
+    async with httpx.AsyncClient(timeout=240) as client:
         resp = await client.post(
             endpoint,
             headers={"Authorization": f"Bearer {APIFY_TOKEN}"},
@@ -353,42 +362,59 @@ async def coletar_stories_apify_instagram(username: str, limit: int) -> list[dic
             raise RuntimeError(f"Apify Stories HTTP {resp.status_code}: {resp.text[:250]}")
         items = resp.json()
 
-    print(f"    ↳ Apify Stories retornou {len(items)} item(ns) para @{username}")
+    print(f"  → Apify Stories retornou {len(items)} item(ns) no total.")
     candidatos: list[dict] = []
     seen = set()
+    counts: dict[str, int] = {}
 
     def extrair_url_story(obj: dict) -> str | None:
-        for k in ("image_url", "imageUrl", "displayUrl", "display_url", "thumbnail_url", "thumbnailUrl", "media_url", "url"):
-            val = obj.get(k)
-            if isinstance(val, str) and val.startswith("http") and ".mp4" not in val.lower():
-                return val
         iv = obj.get("image_versions2") or {}
         cands = iv.get("candidates") or []
         if cands and isinstance(cands[0], dict) and cands[0].get("url"):
             return cands[0]["url"]
+        for k in ("image_url", "imageUrl", "displayUrl", "display_url", "thumbnail_url", "thumbnailUrl", "media_url", "url"):
+            val = obj.get(k)
+            if isinstance(val, str) and val.startswith("http") and ".mp4" not in val.lower():
+                return val
         return None
+
+    def formatar_data_story(raw_ts) -> str:
+        if isinstance(raw_ts, (int, float)) and raw_ts > 1_000_000_000:
+            return datetime.fromtimestamp(raw_ts, tz=timezone.utc).strftime("%Y-%m-%d")
+        if isinstance(raw_ts, str) and len(raw_ts) >= 10:
+            return raw_ts[:10]
+        return date.today().isoformat()
 
     for item in items:
         if not isinstance(item, dict) or item.get("error"):
             continue
-        # Alguns actors retornam stories aninhados em 'stories' ou 'items'
+        owner = (
+            item.get("input_username")
+            or (item.get("owner") or {}).get("username")
+            or item.get("username")
+            or ""
+        ).lower().strip()
+        slug = user_to_slug.get(owner)
+        if not slug:
+            continue
+
         nested = item.get("stories") or item.get("items")
         lista = nested if isinstance(nested, list) else [item]
         for st in lista:
-            if not isinstance(st, dict):
+            if not isinstance(st, dict) or counts.get(owner, 0) >= limit_per_user:
                 continue
             u = extrair_url_story(st)
             if not u or u in seen:
                 continue
             seen.add(u)
-            ts = str(st.get("taken_at") or st.get("timestamp") or date.today().isoformat())[:10]
+            counts[owner] = counts.get(owner, 0) + 1
+            ts = formatar_data_story(st.get("taken_at") or st.get("timestamp"))
             cap = str(st.get("caption") or st.get("accessibility_caption") or "").strip()[:400]
             candidatos.append({
                 "url": u,
-                "contexto": f"Instagram Story @{username} (postado em {ts}, válido por 24h se não houver outra data): {cap}",
+                "mercado_slug": slug,
+                "contexto": f"Instagram Story @{owner} (postado em {ts}, válido por 24h se não houver outra data): {cap}",
             })
-            if len(candidatos) >= limit:
-                return candidatos
 
     return candidatos
 
@@ -519,19 +545,81 @@ async def salvar_no_supabase(
     return len(ofertas_payload)
 
 
+async def processar_candidatos(
+    web_client: httpx.AsyncClient,
+    sb_client: httpx.AsyncClient,
+    candidatos: list[dict],
+    default_slug: str,
+    dry_run: bool,
+) -> int:
+    total_salvas = 0
+    for cand in candidatos:
+        media_url = cand["url"]
+        contexto = cand.get("contexto", "")
+        slug = cand.get("mercado_slug") or default_slug
+        try:
+            r = await web_client.get(media_url)
+            r.raise_for_status()
+            file_bytes = r.content
+            mime = r.headers.get("content-type", "").split(";")[0].strip().lower()
+            if (not mime or mime == "application/octet-stream") and ".pdf" in media_url.lower():
+                mime = "application/pdf"
+            if not (mime.startswith("image/") or mime == "application/pdf"):
+                continue
+            if mime == "image/svg+xml" or len(file_bytes) < 12000:
+                continue
+
+            file_hash = hashlib.sha256(file_bytes).hexdigest()
+            if not dry_run and SUPABASE_URL and await ja_processado(sb_client, file_hash):
+                print(f"  [=] Já processado ({slug} / {file_hash[:10]}), pulando.")
+                continue
+
+            parsed = analisar_midia_gemini(file_bytes, mime, contexto)
+            if not parsed.get("eh_encarte_de_ofertas") or not parsed.get("ofertas"):
+                print(f"  [-] Ignorado ({slug}, não é encarte): {media_url[:70]}")
+                continue
+
+            qtd = len(parsed["ofertas"])
+            print(
+                f"  ✅ [{slug}] Encarte detectado! {qtd} ofertas "
+                f"(validade: {parsed.get('validade_inicio')} a {parsed.get('validade_fim')})"
+            )
+
+            if not dry_run:
+                salvas = await salvar_no_supabase(sb_client, slug, file_bytes, mime, file_hash, parsed)
+                total_salvas += salvas
+        except Exception as e:
+            print(f"  [x] Erro ao processar mídia ({slug}) {media_url[:60]}: {e}")
+    return total_salvas
+
+
 async def executar(dry_run: bool = False):
     config = json.loads(SOURCES_FILE.read_text(encoding="utf-8"))
     min_w = config.get("min_image_width", 400)
     limit = config.get("max_images_per_source", 10)
-    days_back = config.get("apify_days_back", 5)
+    days_back = config.get("apify_days_back", 7)
+    stories_hours = config.get("stories_run_utc_hours", [16])
+
+    fontes_ativas = [f for f in config["fontes"] if f.get("ativo")]
+    feed_map = {
+        f["username"].lower(): f["mercado_slug"]
+        for f in fontes_ativas
+        if f["tipo"] == "apify_instagram"
+    }
+    stories_map = {
+        f["username"].lower(): f["mercado_slug"]
+        for f in fontes_ativas
+        if f["tipo"] == "apify_instagram_stories"
+    }
 
     total_novas = 0
     async with (
         httpx.AsyncClient(timeout=60, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as web_client,
         httpx.AsyncClient(timeout=60, headers={"User-Agent": "ofertas-santo-angelo-collector/1.0"}) as sb_client,
     ):
-        for fonte in config["fontes"]:
-            if not fonte.get("ativo"):
+        # 1. Fontes web tradicionais (sites oficiais)
+        for fonte in fontes_ativas:
+            if fonte["tipo"] in ("apify_instagram", "apify_instagram_stories"):
                 continue
 
             slug = fonte["mercado_slug"]
@@ -551,14 +639,6 @@ async def executar(dry_run: bool = False):
                         limit,
                         seguir_links=fonte.get("seguir_links_ofertas", True),
                     )
-                elif fonte["tipo"] == "apify_instagram":
-                    candidatos = await coletar_imagens_apify_instagram(
-                        fonte["username"], limit, days_back
-                    )
-                elif fonte["tipo"] == "apify_instagram_stories":
-                    candidatos = await coletar_stories_apify_instagram(
-                        fonte["username"], limit
-                    )
                 else:
                     print(f"  [!] Tipo desconhecido: {fonte['tipo']}")
                     continue
@@ -567,43 +647,30 @@ async def executar(dry_run: bool = False):
                 continue
 
             print(f"  → {len(candidatos)} mídia(s) candidata(s) encontrada(s).")
+            total_novas += await processar_candidatos(web_client, sb_client, candidatos, slug, dry_run)
 
-            for cand in candidatos:
-                media_url = cand["url"]
-                contexto = cand.get("contexto", "")
-                try:
-                    r = await web_client.get(media_url)
-                    r.raise_for_status()
-                    file_bytes = r.content
-                    mime = r.headers.get("content-type", "").split(";")[0].strip().lower()
-                    if (not mime or mime == "application/octet-stream") and ".pdf" in media_url.lower():
-                        mime = "application/pdf"
-                    if not (mime.startswith("image/") or mime == "application/pdf"):
-                        continue
-                    if mime == "image/svg+xml" or len(file_bytes) < 12000:
-                        continue
+        # 2. Instagram Feed em lote único (1 chamada Apify para todos os mercados)
+        if feed_map:
+            try:
+                cands_feed = await coletar_feed_apify_lote(feed_map, limit, days_back)
+                print(f"  → {len(cands_feed)} mídia(s) candidata(s) no Feed.")
+                total_novas += await processar_candidatos(web_client, sb_client, cands_feed, "", dry_run)
+            except Exception as e:
+                print(f"  [x] Falha no lote Apify Feed: {e}")
 
-                    file_hash = hashlib.sha256(file_bytes).hexdigest()
-                    if not dry_run and SUPABASE_URL and await ja_processado(sb_client, file_hash):
-                        print(f"  [=] Já processado ({file_hash[:10]}), pulando.")
-                        continue
-
-                    parsed = analisar_midia_gemini(file_bytes, mime, contexto)
-                    if not parsed.get("eh_encarte_de_ofertas") or not parsed.get("ofertas"):
-                        print(f"  [-] Ignorado (não é encarte): {media_url[:75]}")
-                        continue
-
-                    qtd = len(parsed["ofertas"])
-                    print(
-                        f"  ✅ Encarte detectado! {qtd} ofertas "
-                        f"(validade: {parsed.get('validade_inicio')} a {parsed.get('validade_fim')})"
-                    )
-
-                    if not dry_run:
-                        salvas = await salvar_no_supabase(sb_client, slug, file_bytes, mime, file_hash, parsed)
-                        total_novas += salvas
-                except Exception as e:
-                    print(f"  [x] Erro ao processar mídia {media_url[:65]}: {e}")
+        # 3. Instagram Stories em lote único (roda 1x/dia no horário agendado das 13h BRT ou em disparo manual)
+        evento_gh = os.getenv("GITHUB_EVENT_NAME", "")
+        hora_utc = datetime.now(timezone.utc).hour
+        rodar_stories = (evento_gh != "schedule") or (hora_utc in stories_hours)
+        if stories_map and rodar_stories:
+            try:
+                cands_stories = await coletar_stories_apify_lote(stories_map, limit)
+                print(f"  → {len(cands_stories)} mídia(s) candidata(s) nos Stories.")
+                total_novas += await processar_candidatos(web_client, sb_client, cands_stories, "", dry_run)
+            except Exception as e:
+                print(f"  [x] Falha no lote Apify Stories: {e}")
+        elif stories_map:
+            print(f"\n⏭️ Stories agendados apenas para 13h BRT (UTC {stories_hours}) para economizar cota gratuita Apify.")
 
     print(f"\n🏁 Coleta finalizada! Total de novas ofertas salvas: {total_novas}")
 
