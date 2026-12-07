@@ -12,7 +12,7 @@ INSERT INTO mercados (slug, nome, tipo, bairro, endereco) VALUES
   ('supermercado-mattana', 'Supermercado Mattana', 'mercado_bairro', 'Hortência', 'Av. Sagrada Família'),
   ('supermercado-cripy', 'Supermercado Cripy', 'mercado_bairro', 'Centro / Oliveira', 'Rua Sete de Setembro, 185-205'),
   ('supermercado-super-lar', 'Supermercado Super Lar', 'mercado_bairro', 'Pippi', 'Rua São Nicolau, 202'),
-  ('supermercados-pague-menos', 'Supermercados Pague Menos', 'mercado_bairro', 'Centro', 'Av. Brasil, 560'),
+  ('weinert-supermercados', 'Weinert Supermercados', 'supermercado', 'Centro / Pippi / Sossego', 'Av. Brasil, 560 (Matriz) / R. Mal. Floriano, 795'),
   ('supermercado-dido', 'Supermercado e Açougue Dido', 'acougue', 'Centro', 'Rua Tiradentes, 873')
 ON CONFLICT (slug) DO NOTHING;
 

@@ -52,7 +52,7 @@ MARKETS = [
     ("supermercado-mattana", "Mattana"),
     ("supermercado-cripy", "Cripy"),
     ("supermercado-super-lar", "Super Lar"),
-    ("supermercados-pague-menos", "Pague Menos"),
+    ("weinert-supermercados", "Weinert"),
     ("supermercado-dido", "Dido"),
 ]
 MARKET_SLUGS = {slug for slug, _ in MARKETS}

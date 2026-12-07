@@ -8,7 +8,7 @@ const MARKETS = [
   { slug: "supermercado-mattana", nome: "Supermercado Mattana", bairro: "Hortência", camada: "3 (Redes Sociais)" },
   { slug: "supermercado-cripy", nome: "Supermercado Cripy", bairro: "Centro / Oliveira", camada: "3 (Redes Sociais)" },
   { slug: "supermercado-super-lar", nome: "Supermercado Super Lar", bairro: "Pippi", camada: "3 (Redes Sociais)" },
-  { slug: "supermercados-pague-menos", nome: "Supermercados Pague Menos", bairro: "Centro", camada: "3 (Redes Sociais)" },
+  { slug: "weinert-supermercados", nome: "Weinert Supermercados", bairro: "Centro / Pippi / Sossego", camada: "3 (Instagram Stories / Feed)" },
   { slug: "supermercado-dido", nome: "Supermercado e Açougue Dido", bairro: "Centro", camada: "3 (Redes Sociais)" }
 ];
 

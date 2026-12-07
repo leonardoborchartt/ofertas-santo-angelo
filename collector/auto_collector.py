@@ -334,6 +334,65 @@ async def coletar_imagens_apify_instagram(username: str, limit: int, days_back: 
     return candidatos
 
 
+async def coletar_stories_apify_instagram(username: str, limit: int) -> list[dict]:
+    """Coleta Stories ativos (últimas 24h) de um perfil público via Apify (sem login/cookies)."""
+    if not APIFY_TOKEN:
+        print(f"  [!] APIFY_TOKEN não configurado nos Secrets; pulando Stories @{username}.")
+        return []
+
+    actor = os.getenv("APIFY_STORIES_ACTOR", "datavoyantlab~advanced-instagram-stories-scraper")
+    endpoint = f"https://api.apify.com/v2/acts/{actor}/run-sync-get-dataset-items"
+    payload = {"usernames": [username]}
+    async with httpx.AsyncClient(timeout=180) as client:
+        resp = await client.post(
+            endpoint,
+            headers={"Authorization": f"Bearer {APIFY_TOKEN}"},
+            json=payload,
+        )
+        if resp.is_error:
+            raise RuntimeError(f"Apify Stories HTTP {resp.status_code}: {resp.text[:250]}")
+        items = resp.json()
+
+    print(f"    ↳ Apify Stories retornou {len(items)} item(ns) para @{username}")
+    candidatos: list[dict] = []
+    seen = set()
+
+    def extrair_url_story(obj: dict) -> str | None:
+        for k in ("image_url", "imageUrl", "displayUrl", "display_url", "thumbnail_url", "thumbnailUrl", "media_url", "url"):
+            val = obj.get(k)
+            if isinstance(val, str) and val.startswith("http") and ".mp4" not in val.lower():
+                return val
+        iv = obj.get("image_versions2") or {}
+        cands = iv.get("candidates") or []
+        if cands and isinstance(cands[0], dict) and cands[0].get("url"):
+            return cands[0]["url"]
+        return None
+
+    for item in items:
+        if not isinstance(item, dict) or item.get("error"):
+            continue
+        # Alguns actors retornam stories aninhados em 'stories' ou 'items'
+        nested = item.get("stories") or item.get("items")
+        lista = nested if isinstance(nested, list) else [item]
+        for st in lista:
+            if not isinstance(st, dict):
+                continue
+            u = extrair_url_story(st)
+            if not u or u in seen:
+                continue
+            seen.add(u)
+            ts = str(st.get("taken_at") or st.get("timestamp") or date.today().isoformat())[:10]
+            cap = str(st.get("caption") or st.get("accessibility_caption") or "").strip()[:400]
+            candidatos.append({
+                "url": u,
+                "contexto": f"Instagram Story @{username} (postado em {ts}, válido por 24h se não houver outra data): {cap}",
+            })
+            if len(candidatos) >= limit:
+                return candidatos
+
+    return candidatos
+
+
 def analisar_midia_gemini(file_bytes: bytes, mime_type: str, contexto: str = "") -> dict:
     hoje = date.today()
     prompt = PROMPT_AUTO.format(
@@ -495,6 +554,10 @@ async def executar(dry_run: bool = False):
                 elif fonte["tipo"] == "apify_instagram":
                     candidatos = await coletar_imagens_apify_instagram(
                         fonte["username"], limit, days_back
+                    )
+                elif fonte["tipo"] == "apify_instagram_stories":
+                    candidatos = await coletar_stories_apify_instagram(
+                        fonte["username"], limit
                     )
                 else:
                     print(f"  [!] Tipo desconhecido: {fonte['tipo']}")
