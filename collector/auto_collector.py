@@ -387,11 +387,10 @@ async def executar(dry_run: bool = False):
     limit = config.get("max_images_per_source", 10)
 
     total_novas = 0
-    async with httpx.AsyncClient(
-        timeout=45,
-        follow_redirects=True,
-        headers={"User-Agent": USER_AGENT},
-    ) as client:
+    async with (
+        httpx.AsyncClient(timeout=45, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as web_client,
+        httpx.AsyncClient(timeout=45, headers={"User-Agent": "ofertas-santo-angelo-collector/1.0"}) as sb_client,
+    ):
         for fonte in config["fontes"]:
             if not fonte.get("ativo"):
                 continue
@@ -419,7 +418,7 @@ async def executar(dry_run: bool = False):
 
             for media_url in midia_urls:
                 try:
-                    r = await client.get(media_url)
+                    r = await web_client.get(media_url)
                     r.raise_for_status()
                     file_bytes = r.content
                     mime = r.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -431,7 +430,7 @@ async def executar(dry_run: bool = False):
                         continue
 
                     file_hash = hashlib.sha256(file_bytes).hexdigest()
-                    if not dry_run and SUPABASE_URL and await ja_processado(client, file_hash):
+                    if not dry_run and SUPABASE_URL and await ja_processado(sb_client, file_hash):
                         print(f"  [=] Já processado ({file_hash[:10]}), pulando.")
                         continue
 
@@ -447,7 +446,7 @@ async def executar(dry_run: bool = False):
                     )
 
                     if not dry_run:
-                        salvas = await salvar_no_supabase(client, slug, file_bytes, mime, file_hash, parsed)
+                        salvas = await salvar_no_supabase(sb_client, slug, file_bytes, mime, file_hash, parsed)
                         total_novas += salvas
                 except Exception as e:
                     print(f"  [x] Erro ao processar mídia {media_url[:65]}: {e}")
