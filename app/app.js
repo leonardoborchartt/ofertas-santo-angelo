@@ -1,8 +1,9 @@
 const MARKETS = [
-  { slug: "stok-center", nome: "Stok Center", bairro: "Sossego / Centro", camada: "1 + 2 (Site + WhatsApp)" },
-  { slug: "atacadao", nome: "Atacadão", bairro: "Boa Esperança", camada: "1 + 2 (Site + WhatsApp)" },
+  { slug: "stok-center", nome: "Stok Center", bairro: "Sossego / Centro", camada: "1 + 2 (Site PDF + Instagram)" },
+  { slug: "atacadao", nome: "Atacadão", bairro: "Boa Esperança", camada: "1 + 2 (WhatsApp + Instagram)" },
+  { slug: "zat-atacadista", nome: "Zat Atacadista", bairro: "Vila Oliveira", camada: "2 + 3 (WhatsApp + Instagram)" },
   { slug: "boa-vista", nome: "Boa Vista Supermercados", bairro: "Centro", camada: "1 + 2 (Site + WhatsApp)" },
-  { slug: "rede-vivo", nome: "Rede Vivo Supermercados", bairro: "Centro", camada: "1 + 2 (Site + Clube)" },
+  { slug: "rede-vivo", nome: "Rede Vivo Supermercados", bairro: "Centro", camada: "1 + 2 (Site PDF + Clube)" },
   { slug: "super-ceretta", nome: "Super Ceretta", bairro: "Centro / Cohab", camada: "3 (Redes Sociais)" },
   { slug: "supermercado-mattana", nome: "Supermercado Mattana", bairro: "Hortência", camada: "3 (Redes Sociais)" },
   { slug: "supermercado-cripy", nome: "Supermercado Cripy", bairro: "Centro / Oliveira", camada: "3 (Redes Sociais)" },

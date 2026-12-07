@@ -5,6 +5,7 @@
 INSERT INTO mercados (slug, nome, tipo, bairro, endereco) VALUES
   ('stok-center', 'Stok Center', 'atacarejo', 'Sossego / Centro', 'Rua Quinze de Novembro, 949'),
   ('atacadao', 'Atacadão', 'atacarejo', 'Boa Esperança', 'Av. Brasil, 1465'),
+  ('zat-atacadista', 'Zat Atacadista', 'atacarejo', 'Vila Oliveira', 'Rua Sete Povos das Missões, s/n'),
   ('boa-vista', 'Boa Vista Supermercados', 'supermercado', 'Centro', 'Rua Florêncio de Abreu, 1741'),
   ('rede-vivo', 'Rede Vivo Supermercados', 'supermercado', 'Centro', 'Rua Vinte e Cinco de Julho, 709'),
   ('super-ceretta', 'Super Ceretta', 'mercado_bairro', 'Centro / Cohab', 'Rua Carlos Gomes, 116'),

@@ -1,24 +1,25 @@
 """
 Coletor Automático de Encartes — Ofertas Santo Ângelo (RS)
 
-O que este script faz automaticamente (ex: rodando 2x/dia no GitHub Actions):
-  1. Lê collector/sources.json (sites oficiais, agregadores de Santo Ângelo e Instagram via Apify).
-  2. Abre cada página com Playwright (Chromium headless), segue links de ofertas/encartes/tabloides
-     e coleta imagens grandes + arquivos PDF de encartes.
-  3. Deduplica cada arquivo por SHA-256 no Supabase (nunca processa o mesmo encarte duas vezes).
-  4. Envia para o Gemini Vision (gemini-3.5-flash-lite), que:
-     - Verifica primeiro se o arquivo é REALMENTE um encarte de ofertas (ignora logos/banners institucionais);
-     - Extrai validade_inicio, validade_fim (Ofertas do Dia / Pontuais / Semanais) e todos os produtos.
-  5. Faz upload do encarte no Supabase Storage e publica as ofertas automaticamente no banco.
+Fontes suportadas automaticamente:
+  - stok_center: busca os PDFs oficiais da Loja 60 (Santo Ângelo) direto em stokcenter.com.br/ofertas/
+  - web_images: abre o site com Playwright + GPS de Santo Ângelo (-28.2992, -54.2633), segue links de
+    ofertas/folhetos e coleta PDFs e imagens (ex.: Rede Vivo, Boa Vista)
+  - apify_instagram: coleta posts/carrosséis recentes (últimos N dias) de perfis públicos do Instagram
+    via Apify (ex.: Zat Atacadista, Stok Center, Atacadão, Boa Vista, Rede Vivo), enviando a legenda
+    do post junto com a imagem para o Gemini extrair datas exatas de validade.
 """
 
 import argparse
 import asyncio
 import hashlib
+import html
 import json
 import os
+import re
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import quote, urljoin
 
 import httpx
 from dotenv import load_dotenv
@@ -45,9 +46,10 @@ USER_AGENT = (
 PROMPT_AUTO = """
 Você é um analisador automático de encartes de supermercados brasileiros (Santo Ângelo - RS).
 Data de hoje: {hoje}.
+Contexto adicional da postagem/encarte (se houver): {contexto}
 
 Primeiro avalie se esta imagem ou PDF é REALMENTE um encarte/tabloide/arte de ofertas com produtos e preços.
-Se for apenas banner institucional, notícia, foto de fachada, logo, aviso sem preços ou imagem ilegível, retorne:
+Se for apenas banner institucional, notícia, foto de fachada, receita sem preço, logo, aviso sem preços ou imagem ilegível, retorne:
 {{"eh_encarte_de_ofertas": false, "ofertas": []}}
 
 Se FOR um encarte de ofertas, retorne APENAS um JSON válido neste formato:
@@ -73,10 +75,10 @@ Se FOR um encarte de ofertas, retorne APENAS um JSON válido neste formato:
 }}
 
 Regras importantes:
-- Leia com máxima atenção o período de validade (ex: "Válido de 10/12 a 13/12", "Somente hoje", "Quarta do Hortifrúti") e preencha validade_inicio e validade_fim no formato YYYY-MM-DD usando o ano atual ({ano}).
+- Leia com máxima atenção o período de validade na imagem/PDF E no contexto/legenda acima (ex: "Válido de 10/12 a 13/12", "05/12 A 10/12/2026", "Somente hoje", "Quarta do Hortifrúti") e preencha validade_inicio e validade_fim no formato YYYY-MM-DD usando o ano atual ({ano}).
 - Se disser "somente hoje" ou mencionar apenas 1 dia, coloque validade_inicio igual a validade_fim.
 - Converta preços com vírgula para ponto decimal (19,90 -> 19.90).
-- Separe preco_normal, preco_clube e preco_atacado (com qtd_minima_atacado).
+- Separe preco_normal, preco_clube (Clube Stok / Clube Rede Vivo / Meu Atacadão / App) e preco_atacado (com qtd_minima_atacado).
 """
 
 
@@ -118,8 +120,54 @@ def calcular_preco_base(item: dict) -> tuple[str | None, float | None]:
     return base, round(menor / fator, 2) if fator > 0 else None
 
 
+async def coletar_stok_center(
+    web_client: httpx.AsyncClient, url: str, cidade_attr: str, limit: int
+) -> list[dict]:
+    """Coleta todos os PDFs de encartes ativos da unidade de Santo Ângelo no site do Stok Center."""
+    r = await web_client.get(url)
+    r.raise_for_status()
+    page_html = r.text
+
+    # Encontra o bloco da cidade (ex: data-cidade="santo-ngelo") e o link /encarte/?id=...
+    pattern_city = rf'data-cidade="{re.escape(cidade_attr)}".*?href="(/encarte/\?[^"]+)"'
+    m = re.search(pattern_city, page_html, flags=re.IGNORECASE | re.DOTALL)
+    if not m:
+        print(f"  [!] Bloco da cidade '{cidade_attr}' não encontrado em {url}")
+        return []
+
+    raw_href = html.unescape(m.group(1))
+    encarte_url = urljoin(url, quote(raw_href, safe="/?:=&%"))
+    print(f"    ↳ Página de encartes Santo Ângelo: {encarte_url}")
+
+    r2 = await web_client.get(encarte_url)
+    r2.raise_for_status()
+    enc_html = r2.text
+
+    # Extrai pares (título/slug do encarte, URL do PDF) dos flipbooks DFLIP
+    blocos = re.findall(
+        r'data-title="([^"]+)"[^>]*>.*?window\.option_df_\d+\s*=\s*\{[^}]*"source"\s*:\s*"([^"]+\.pdf)"',
+        enc_html,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    candidatos: list[dict] = []
+    seen = set()
+    for titulo, pdf_escaped in blocos:
+        pdf_url = pdf_escaped.replace("\\/", "/")
+        if pdf_url in seen:
+            continue
+        seen.add(pdf_url)
+        candidatos.append({
+            "url": pdf_url,
+            "contexto": f"Encarte oficial Stok Center Santo Ângelo: {titulo}",
+        })
+        if len(candidatos) >= limit:
+            break
+
+    return candidatos
+
+
 async def extrair_midias_da_pagina(page, min_width: int) -> tuple[list[str], list[str]]:
-    """Extrai URLs de imagens grandes, PDFs e sublinks de páginas de ofertas."""
     await page.evaluate("window.scrollTo(0, document.body.scrollHeight / 2)")
     await page.wait_for_timeout(1200)
     await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
@@ -152,7 +200,7 @@ async def extrair_midias_da_pagina(page, min_width: int) -> tuple[list[str], lis
         low = href.lower()
         if not href.startswith("http"):
             continue
-        if ".pdf" in low:
+        if ".pdf" in low or "download-folheto" in low:
             pdfs.append(href)
         elif any(k in low or k in text for k in keywords):
             if not any(skip in low for skip in ("whatsapp", "instagram", "facebook", "mailto:", "tel:")):
@@ -175,8 +223,7 @@ async def extrair_midias_da_pagina(page, min_width: int) -> tuple[list[str], lis
     return midias, unique_sub[:3]
 
 
-async def coletar_midias_web(url: str, min_width: int, limit: int, seguir_links: bool = True) -> list[str]:
-    """Abre a página com Playwright, opcionalmente visita links de ofertas/encartes e retorna mídias candidatas."""
+async def coletar_midias_web(url: str, min_width: int, limit: int, seguir_links: bool = True) -> list[dict]:
     todas: list[str] = []
     seen = set()
 
@@ -193,7 +240,6 @@ async def coletar_midias_web(url: str, min_width: int, limit: int, seguir_links:
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=40000)
             await page.wait_for_timeout(3000)
-            # Aceita modal de geolocalização (ex.: Rede Vivo / Boa Vista) para carregar ofertas de Santo Ângelo
             yes_btn = page.locator("#yesToLocation")
             if await yes_btn.count() > 0 and await yes_btn.first.is_visible():
                 print("    📍 Aceitando geolocalização de Santo Ângelo no site...")
@@ -227,41 +273,67 @@ async def coletar_midias_web(url: str, min_width: int, limit: int, seguir_links:
         finally:
             await browser.close()
 
-    # Prioriza PDFs primeiro, depois imagens
-    pdfs = [u for u in todas if ".pdf" in u.lower()]
-    imgs = [u for u in todas if ".pdf" not in u.lower()]
-    return (pdfs + imgs)[:limit]
+    pdfs = [u for u in todas if ".pdf" in u.lower() or "download-folheto" in u.lower()]
+    imgs = [u for u in todas if u not in pdfs]
+    return [{"url": u, "contexto": f"Site oficial ({url})"} for u in (pdfs + imgs)[:limit]]
 
 
-async def coletar_imagens_apify_instagram(username: str, limit: int) -> list[str]:
-    """Coleta imagens recentes de um perfil público do Instagram via Apify."""
+async def coletar_imagens_apify_instagram(username: str, limit: int, days_back: int = 5) -> list[dict]:
+    """Coleta imagens/carrosséis recentes de um perfil público do Instagram via Apify, mantendo a legenda."""
     if not APIFY_TOKEN:
-        print(f"  [!] APIFY_TOKEN não configurado; pulando Instagram @{username}.")
+        print(f"  [!] APIFY_TOKEN não configurado nos Secrets; pulando Instagram @{username}.")
         return []
 
     endpoint = (
         "https://api.apify.com/v2/acts/apify~instagram-post-scraper/run-sync-get-dataset-items"
         f"?token={APIFY_TOKEN}"
     )
-    payload = {"username": [username], "resultsLimit": limit}
-    async with httpx.AsyncClient(timeout=120) as client:
+    payload = {
+        "username": [username],
+        "resultsLimit": min(limit, 8),
+        "onlyPostsNewerThan": f"{days_back} days",
+    }
+    async with httpx.AsyncClient(timeout=180) as client:
         resp = await client.post(endpoint, json=payload)
         resp.raise_for_status()
         posts = resp.json()
 
-    urls: list[str] = []
+    candidatos: list[dict] = []
+    seen = set()
     for post in posts:
-        if post.get("displayUrl"):
-            urls.append(post["displayUrl"])
-        for child in post.get("childPosts", []):
-            if child.get("displayUrl"):
-                urls.append(child["displayUrl"])
-    return urls[:limit]
+        caption = (post.get("caption") or "").strip()[:600]
+        ts = (post.get("timestamp") or "")[:10]
+        ctx = f"Instagram @{username} (publicado em {ts}): {caption}"
+
+        urls_post = []
+        # Carrosséis (Sidecar) possuem childPosts ou images
+        for child in post.get("childPosts") or []:
+            if child.get("displayUrl") and child.get("type") != "Video":
+                urls_post.append(child["displayUrl"])
+        if not urls_post:
+            for img in post.get("images") or []:
+                if isinstance(img, str) and img.startswith("http"):
+                    urls_post.append(img)
+        if not urls_post and post.get("displayUrl") and post.get("type") != "Video":
+            urls_post.append(post["displayUrl"])
+
+        for u in urls_post:
+            if u not in seen:
+                seen.add(u)
+                candidatos.append({"url": u, "contexto": ctx})
+            if len(candidatos) >= limit:
+                return candidatos
+
+    return candidatos
 
 
-def analisar_midia_gemini(file_bytes: bytes, mime_type: str) -> dict:
+def analisar_midia_gemini(file_bytes: bytes, mime_type: str, contexto: str = "") -> dict:
     hoje = date.today()
-    prompt = PROMPT_AUTO.format(hoje=hoje.isoformat(), ano=hoje.year)
+    prompt = PROMPT_AUTO.format(
+        hoje=hoje.isoformat(),
+        ano=hoje.year,
+        contexto=contexto or "Nenhum",
+    )
     client = genai.Client(api_key=GEMINI_API_KEY)
     resp = client.models.generate_content(
         model=GEMINI_MODEL,
@@ -385,11 +457,12 @@ async def executar(dry_run: bool = False):
     config = json.loads(SOURCES_FILE.read_text(encoding="utf-8"))
     min_w = config.get("min_image_width", 400)
     limit = config.get("max_images_per_source", 10)
+    days_back = config.get("apify_days_back", 5)
 
     total_novas = 0
     async with (
-        httpx.AsyncClient(timeout=45, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as web_client,
-        httpx.AsyncClient(timeout=45, headers={"User-Agent": "ofertas-santo-angelo-collector/1.0"}) as sb_client,
+        httpx.AsyncClient(timeout=60, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as web_client,
+        httpx.AsyncClient(timeout=60, headers={"User-Agent": "ofertas-santo-angelo-collector/1.0"}) as sb_client,
     ):
         for fonte in config["fontes"]:
             if not fonte.get("ativo"):
@@ -398,15 +471,24 @@ async def executar(dry_run: bool = False):
             slug = fonte["mercado_slug"]
             print(f"\n🔎 Coletando: {fonte['nome']} ({slug})")
             try:
-                if fonte["tipo"] == "web_images":
-                    midia_urls = await coletar_midias_web(
+                if fonte["tipo"] == "stok_center":
+                    candidatos = await coletar_stok_center(
+                        web_client,
+                        fonte["url"],
+                        fonte.get("cidade_attr", "santo-ngelo"),
+                        limit,
+                    )
+                elif fonte["tipo"] == "web_images":
+                    candidatos = await coletar_midias_web(
                         fonte["url"],
                         min_w,
                         limit,
                         seguir_links=fonte.get("seguir_links_ofertas", True),
                     )
                 elif fonte["tipo"] == "apify_instagram":
-                    midia_urls = await coletar_imagens_apify_instagram(fonte["username"], limit)
+                    candidatos = await coletar_imagens_apify_instagram(
+                        fonte["username"], limit, days_back
+                    )
                 else:
                     print(f"  [!] Tipo desconhecido: {fonte['tipo']}")
                     continue
@@ -414,15 +496,17 @@ async def executar(dry_run: bool = False):
                 print(f"  [x] Falha ao coletar URLs: {e}")
                 continue
 
-            print(f"  → {len(midia_urls)} mídia(s) candidata(s) encontrada(s).")
+            print(f"  → {len(candidatos)} mídia(s) candidata(s) encontrada(s).")
 
-            for media_url in midia_urls:
+            for cand in candidatos:
+                media_url = cand["url"]
+                contexto = cand.get("contexto", "")
                 try:
                     r = await web_client.get(media_url)
                     r.raise_for_status()
                     file_bytes = r.content
                     mime = r.headers.get("content-type", "").split(";")[0].strip().lower()
-                    if not mime and ".pdf" in media_url.lower():
+                    if (not mime or mime == "application/octet-stream") and ".pdf" in media_url.lower():
                         mime = "application/pdf"
                     if not (mime.startswith("image/") or mime == "application/pdf"):
                         continue
@@ -434,7 +518,7 @@ async def executar(dry_run: bool = False):
                         print(f"  [=] Já processado ({file_hash[:10]}), pulando.")
                         continue
 
-                    parsed = analisar_midia_gemini(file_bytes, mime)
+                    parsed = analisar_midia_gemini(file_bytes, mime, contexto)
                     if not parsed.get("eh_encarte_de_ofertas") or not parsed.get("ofertas"):
                         print(f"  [-] Ignorado (não é encarte): {media_url[:75]}")
                         continue

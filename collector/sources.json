@@ -2,28 +2,21 @@
   "cidade": "Santo Ângelo - RS",
   "min_image_width": 400,
   "max_images_per_source": 10,
+  "apify_days_back": 5,
   "fontes": [
     {
       "mercado_slug": "stok-center",
-      "nome": "Stok Center — Portal Oficial",
-      "tipo": "web_images",
-      "url": "https://www.stokcenter.com.br/",
-      "ativo": true,
-      "seguir_links_ofertas": true
+      "nome": "Stok Center — Encartes PDF (Loja 60 Santo Ângelo)",
+      "tipo": "stok_center",
+      "url": "https://stokcenter.com.br/ofertas/",
+      "cidade_attr": "santo-ngelo",
+      "ativo": true
     },
     {
-      "mercado_slug": "stok-center",
-      "nome": "Stok Center — Tiendeo Santo Ângelo",
+      "mercado_slug": "rede-vivo",
+      "nome": "Rede Vivo Supermercados — Folhetos e Ofertas",
       "tipo": "web_images",
-      "url": "https://www.tiendeo.com.br/santo-angelo/stok-center",
-      "ativo": true,
-      "seguir_links_ofertas": true
-    },
-    {
-      "mercado_slug": "atacadao",
-      "nome": "Atacadão — Tiendeo Santo Ângelo",
-      "tipo": "web_images",
-      "url": "https://www.tiendeo.com.br/santo-angelo/atacadao",
+      "url": "https://www.redevivo.com.br/folhetos",
       "ativo": true,
       "seguir_links_ofertas": true
     },
@@ -36,26 +29,39 @@
       "seguir_links_ofertas": true
     },
     {
-      "mercado_slug": "rede-vivo",
-      "nome": "Rede Vivo Supermercados — Folhetos e Ofertas",
-      "tipo": "web_images",
-      "url": "https://www.redevivo.com.br/folhetos",
-      "ativo": true,
-      "seguir_links_ofertas": true
-    },
-    {
-      "mercado_slug": "boa-vista",
-      "nome": "Boa Vista — Instagram Público (via Apify)",
+      "mercado_slug": "zat-atacadista",
+      "nome": "Zat Atacadista RS — Instagram (via Apify)",
       "tipo": "apify_instagram",
-      "username": "boavistasupermercados",
-      "ativo": false
+      "username": "zatatacadista.rs",
+      "ativo": true
     },
     {
       "mercado_slug": "stok-center",
-      "nome": "Stok Center — Instagram Público (via Apify)",
+      "nome": "Stok Center Oficial — Instagram (via Apify)",
       "tipo": "apify_instagram",
-      "username": "stokcenter",
-      "ativo": false
+      "username": "stokcenteroficial",
+      "ativo": true
+    },
+    {
+      "mercado_slug": "atacadao",
+      "nome": "Atacadão Oficial — Instagram (via Apify)",
+      "tipo": "apify_instagram",
+      "username": "atacadaobr",
+      "ativo": true
+    },
+    {
+      "mercado_slug": "boa-vista",
+      "nome": "Boa Vista Supermercados — Instagram (via Apify)",
+      "tipo": "apify_instagram",
+      "username": "boavistasupermercados",
+      "ativo": true
+    },
+    {
+      "mercado_slug": "rede-vivo",
+      "nome": "Rede Vivo — Instagram (via Apify)",
+      "tipo": "apify_instagram",
+      "username": "redevivosupermercados",
+      "ativo": true
     }
   ]
 }

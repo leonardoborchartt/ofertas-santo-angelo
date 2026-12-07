@@ -45,6 +45,7 @@ ADMIN_IDS = {
 MARKETS = [
     ("stok-center", "Stok Center"),
     ("atacadao", "Atacadão"),
+    ("zat-atacadista", "Zat Atacadista"),
     ("boa-vista", "Boa Vista"),
     ("rede-vivo", "Rede Vivo"),
     ("super-ceretta", "Super Ceretta"),
