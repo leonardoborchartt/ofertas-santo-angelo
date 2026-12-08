@@ -17,6 +17,7 @@ import html
 import json
 import os
 import re
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, urljoin
@@ -419,7 +420,12 @@ async def coletar_stories_apify_lote(user_to_slug: dict[str, str], limit_per_use
     return candidatos
 
 
+_LAST_GEMINI_CALL = 0.0
+MIN_GEMINI_INTERVAL_SEC = 4.5  # Mantém <= 13 req/min (abaixo do limite Free Tier de 15 RPM)
+
+
 def analisar_midia_gemini(file_bytes: bytes, mime_type: str, contexto: str = "") -> dict:
+    global _LAST_GEMINI_CALL
     hoje = date.today()
     prompt = PROMPT_AUTO.format(
         hoje=hoje.isoformat(),
@@ -427,12 +433,119 @@ def analisar_midia_gemini(file_bytes: bytes, mime_type: str, contexto: str = "")
         contexto=contexto or "Nenhum",
     )
     client = genai.Client(api_key=GEMINI_API_KEY)
-    resp = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=[prompt, types.Part.from_bytes(data=file_bytes, mime_type=mime_type)],
-        config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.1),
-    )
-    return json.loads(resp.text)
+
+    for tentativa in range(2):
+        agora = time.monotonic()
+        espera = MIN_GEMINI_INTERVAL_SEC - (agora - _LAST_GEMINI_CALL)
+        if espera > 0:
+            time.sleep(espera)
+        _LAST_GEMINI_CALL = time.monotonic()
+
+        try:
+            resp = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=[prompt, types.Part.from_bytes(data=file_bytes, mime_type=mime_type)],
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.1),
+            )
+            return json.loads(resp.text)
+        except Exception as e:
+            msg = str(e)
+            if tentativa == 0 and ("429" in msg or "RESOURCE_EXHAUSTED" in msg or "Quota" in msg):
+                print("    ⏳ Limite RPM do Gemini atingido; aguardando 35s para tentar novamente...")
+                time.sleep(35)
+                continue
+            raise
+    return {"eh_encarte_de_ofertas": False, "ofertas": []}
+
+
+async def registrar_ignorado(
+    client: httpx.AsyncClient, mercado_slug: str, media_url: str, mime_type: str, file_hash: str
+):
+    """Salva hash de imagens que não são encarte (status='ignorado') para não gastar cota da IA nas próximas execuções."""
+    try:
+        m_resp = await client.get(
+            f"{SUPABASE_URL}/rest/v1/mercados?slug=eq.{mercado_slug}&select=id",
+            headers=sb_headers(),
+        )
+        m_resp.raise_for_status()
+        rows = m_resp.json()
+        if not rows:
+            return
+        await client.post(
+            f"{SUPABASE_URL}/rest/v1/encartes",
+            headers=sb_headers({"Prefer": "resolution=ignore-duplicates"}),
+            json={
+                "mercado_id": rows[0]["id"],
+                "arquivo_url": media_url[:400],
+                "arquivo_hash": file_hash,
+                "tipo_arquivo": mime_type,
+                "data_publicacao": date.today().isoformat(),
+                "status": "ignorado",
+            },
+        )
+    except Exception:
+        pass
+
+
+async def stories_prontos_para_rodar(client: httpx.AsyncClient, min_horas: int = 20) -> bool:
+    """Retorna True se o lote de Stories ainda não rodou nas últimas `min_horas` horas."""
+    try:
+        resp = await client.get(
+            f"{SUPABASE_URL}/rest/v1/fontes_coleta?canal=eq.apify_stories_lote&identificador=eq.lote_diario&select=ultima_coleta",
+            headers=sb_headers(),
+        )
+        resp.raise_for_status()
+        rows = resp.json()
+        if not rows or not rows[0].get("ultima_coleta"):
+            return True
+        ultima = datetime.fromisoformat(rows[0]["ultima_coleta"].replace("Z", "+00:00"))
+        delta_h = (datetime.now(timezone.utc) - ultima).total_seconds() / 3600.0
+        print(f"  ℹ️ Última execução de Stories foi há {delta_h:.1f}h (mínimo: {min_horas}h).")
+        return delta_h >= min_horas
+    except Exception as e:
+        print(f"  [!] Falha ao checar última execução de Stories ({e}); liberando execução.")
+        return True
+
+
+async def marcar_stories_executados(client: httpx.AsyncClient, ref_mercado_slug: str):
+    """Registra timestamp da execução do lote de Stories em fontes_coleta."""
+    try:
+        m_resp = await client.get(
+            f"{SUPABASE_URL}/rest/v1/mercados?slug=eq.{ref_mercado_slug}&select=id",
+            headers=sb_headers(),
+        )
+        m_resp.raise_for_status()
+        rows = m_resp.json()
+        if not rows:
+            return
+        mercado_id = rows[0]["id"]
+        now_iso = datetime.now(timezone.utc).isoformat()
+        check = await client.get(
+            f"{SUPABASE_URL}/rest/v1/fontes_coleta?canal=eq.apify_stories_lote&identificador=eq.lote_diario&select=id",
+            headers=sb_headers(),
+        )
+        if check.is_success and check.json():
+            fid = check.json()[0]["id"]
+            await client.patch(
+                f"{SUPABASE_URL}/rest/v1/fontes_coleta?id=eq.{fid}",
+                headers=sb_headers(),
+                json={"ultima_coleta": now_iso},
+            )
+        else:
+            await client.post(
+                f"{SUPABASE_URL}/rest/v1/fontes_coleta",
+                headers=sb_headers(),
+                json={
+                    "mercado_id": mercado_id,
+                    "canal": "apify_stories_lote",
+                    "identificador": "lote_diario",
+                    "camada": 3,
+                    "ativo": True,
+                    "ultima_coleta": now_iso,
+                },
+            )
+    except Exception as e:
+        print(f"  [!] Falha ao gravar timestamp dos Stories: {e}")
 
 
 async def ja_processado(client: httpx.AsyncClient, file_hash: str) -> bool:
@@ -577,6 +690,8 @@ async def processar_candidatos(
             parsed = analisar_midia_gemini(file_bytes, mime, contexto)
             if not parsed.get("eh_encarte_de_ofertas") or not parsed.get("ofertas"):
                 print(f"  [-] Ignorado ({slug}, não é encarte): {media_url[:70]}")
+                if not dry_run and SUPABASE_URL:
+                    await registrar_ignorado(sb_client, slug, media_url, mime, file_hash)
                 continue
 
             qtd = len(parsed["ofertas"])
@@ -658,19 +773,21 @@ async def executar(dry_run: bool = False):
             except Exception as e:
                 print(f"  [x] Falha no lote Apify Feed: {e}")
 
-        # 3. Instagram Stories em lote único (roda 1x/dia no horário agendado das 13h BRT ou em disparo manual)
+        # 3. Instagram Stories em lote único (roda em disparo manual ou no máximo 1x a cada 20h no cron)
         evento_gh = os.getenv("GITHUB_EVENT_NAME", "")
-        hora_utc = datetime.now(timezone.utc).hour
-        rodar_stories = (evento_gh != "schedule") or (hora_utc in stories_hours)
+        rodar_stories = (evento_gh != "schedule") or (await stories_prontos_para_rodar(sb_client, min_horas=20))
         if stories_map and rodar_stories:
             try:
                 cands_stories = await coletar_stories_apify_lote(stories_map, limit)
                 print(f"  → {len(cands_stories)} mídia(s) candidata(s) nos Stories.")
                 total_novas += await processar_candidatos(web_client, sb_client, cands_stories, "", dry_run)
+                if not dry_run and SUPABASE_URL:
+                    ref_slug = next(iter(stories_map.values()))
+                    await marcar_stories_executados(sb_client, ref_slug)
             except Exception as e:
                 print(f"  [x] Falha no lote Apify Stories: {e}")
         elif stories_map:
-            print(f"\n⏭️ Stories agendados apenas para 13h BRT (UTC {stories_hours}) para economizar cota gratuita Apify.")
+            print("\n⏭️ Stories já executados nas últimas 20h; pulando para economizar cota gratuita Apify.")
 
     print(f"\n🏁 Coleta finalizada! Total de novas ofertas salvas: {total_novas}")
 
